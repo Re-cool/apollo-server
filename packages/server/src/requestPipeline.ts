@@ -571,7 +571,21 @@ export async function processGraphQLRequest<TContext extends BaseContext>(
       const result = await internals.gatewayExecutor(
         makeGatewayGraphQLRequestContext(requestContext, server, internals),
       );
-      return { singleResult: result };
+      if ('initialResult' in result) {
+        return {
+          initialResult: result.initialResult,
+          subsequentResults:
+            'pending' in result.initialResult
+              ? formatErrorsInSubsequentResultsAlpha9(
+                  result.subsequentResults as AsyncIterable<GraphQLExperimentalSubsequentIncrementalExecutionResultAlpha9>,
+                )
+              : formatErrorsInSubsequentResultsAlpha2(
+                  result.subsequentResults,
+                ),
+        };
+      } else {
+        return { singleResult: result };
+      }
     } else {
       const resultOrResults = await executeIncrementally({
         schema: schemaDerivedData.schema,

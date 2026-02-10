@@ -10,6 +10,7 @@ import {
   GraphQLObjectType,
   GraphQLString,
   GraphQLError,
+  buildSchema,
   type ValidationContext,
   type DocumentNode,
   printSchema,
@@ -39,6 +40,7 @@ import {
 import resolvable, { type Resolvable } from './resolvable.js';
 import type { AddressInfo } from 'net';
 import request, { type Response } from 'supertest';
+import superagent from 'superagent';
 import { InMemoryLRUCache } from '@apollo/utils.keyvaluecache';
 import type {
   CreateServerForIntegrationTests,
@@ -2719,6 +2721,13 @@ export function defineIntegrationTestSuiteApolloServerTests(
     });
 
     describe('Gateway', () => {
+      const deferSchema = buildSchema(`#graphql
+        directive @defer(if: Boolean! = true, label: String) on FRAGMENT_SPREAD | INLINE_FRAGMENT
+        type Query {
+          testString: String
+        }
+      `);
+
       it.each([true, false])(
         'receives schema updates from the gateway (with document store: %s)',
         async (withDocumentStore: boolean) => {
@@ -2944,6 +2953,116 @@ export function defineIntegrationTestSuiteApolloServerTests(
           expect(v2.data).toEqual({ testString2: '2' });
           expect(v3.data).toEqual({ testString3: '3' });
         });
+      });
+
+      it('gateway executor incremental delivery legacy', async () => {
+        const executor: GatewayExecutor = () =>
+          Promise.resolve({
+            initialResult: {
+              hasNext: true,
+              data: { first: 'it works' },
+            },
+            subsequentResults: (async function* () {
+              yield {
+                hasNext: false,
+                incremental: [
+                  { path: [], data: { testString: 'it works' } },
+                ],
+              };
+            })(),
+          });
+
+        const { gateway } = makeGatewayMock({
+          schema: deferSchema,
+          executor,
+        });
+
+        const url = await createServerAndGetUrl({ gateway });
+
+        const res = await request(url)
+          .post('/')
+          .set(
+            'accept',
+            'multipart/mixed; deferSpec=20220824, application/json',
+          )
+          // disables supertest's use of formidable for multipart
+          .parse(superagent.parse.text)
+          .send({
+            query: '{ first: testString ... @defer { testString } }',
+          });
+        expect(res.status).toEqual(200);
+        expect(res.header['content-type']).toMatchInlineSnapshot(
+          `"multipart/mixed; boundary="-"; deferSpec=20220824"`,
+        );
+        expect(res.text).toMatchInlineSnapshot(`
+          "
+          ---
+          content-type: application/json; charset=utf-8
+
+          {"hasNext":true,"data":{"first":"it works"}}
+          ---
+          content-type: application/json; charset=utf-8
+
+          {"hasNext":false,"incremental":[{"path":[],"data":{"testString":"it works"}}]}
+          -----
+          "
+        `);
+      });
+
+      it('gateway executor incremental delivery graphql@17.0.0-alpha.9', async () => {
+        const executor: GatewayExecutor = () =>
+          Promise.resolve({
+            initialResult: {
+              hasNext: true,
+              pending: [{ id: '0', path: [] }],
+              data: { first: 'it works' },
+            },
+            subsequentResults: (async function* () {
+              yield {
+                hasNext: false,
+                incremental: [
+                  { id: '0', data: { testString: 'it works' } },
+                ],
+                completed: [{ id: '0' }],
+              };
+            })(),
+          });
+
+        const { gateway } = makeGatewayMock({
+          schema: deferSchema,
+          executor,
+        });
+
+        const url = await createServerAndGetUrl({ gateway });
+
+        const res = await request(url)
+          .post('/')
+          .set(
+            'accept',
+            'multipart/mixed; incrementalSpec=v0.2, application/json',
+          )
+          // disables supertest's use of formidable for multipart
+          .parse(superagent.parse.text)
+          .send({
+            query: '{ first: testString ... @defer { testString } }',
+          });
+        expect(res.status).toEqual(200);
+        expect(res.header['content-type']).toMatchInlineSnapshot(
+          `"multipart/mixed; boundary="-"; incrementalSpec=v0.2"`,
+        );
+        expect(res.text).toMatchInlineSnapshot(`
+          "
+          ---
+          content-type: application/json; charset=utf-8
+
+          {"hasNext":true,"pending":[{"id":"0","path":[]}],"data":{"first":"it works"}}
+          ---
+          content-type: application/json; charset=utf-8
+
+          {"hasNext":false,"incremental":[{"id":"0","data":{"testString":"it works"}}],"completed":[{"id":"0"}]}
+          -----
+          "
+        `);
       });
     });
 

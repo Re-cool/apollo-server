@@ -40,10 +40,166 @@ export type GatewayExecutor = (
   requestContext: GatewayGraphQLRequestContext,
 ) => Promise<GatewayExecutionResult>;
 
-export type GatewayExecutionResult = ExecutionResult<
-  Record<string, any>,
-  Record<string, any>
->;
+// 17.0.0-alpha.2
+export interface GatewayInitialIncrementalExecutionResultAlpha2<
+  TData = Record<string, any>,
+  TExtensions = Record<string, any>,
+> extends ExecutionResult<TData, TExtensions> {
+  hasNext: boolean;
+  incremental?: ReadonlyArray<
+    GatewayIncrementalResultAlpha2<TData, TExtensions>
+  >;
+  extensions?: TExtensions;
+}
+
+export interface GatewaySubsequentIncrementalExecutionResultAlpha2<
+  TData = Record<string, any>,
+  TExtensions = Record<string, any>,
+> {
+  hasNext: boolean;
+  incremental?: ReadonlyArray<
+    GatewayIncrementalResultAlpha2<TData, TExtensions>
+  >;
+  extensions?: TExtensions;
+}
+
+export type GatewayIncrementalResultAlpha2<
+  TData = Record<string, any>,
+  TExtensions = Record<string, any>,
+> =
+  | GatewayIncrementalDeferResultAlpha2<TData, TExtensions>
+  | GatewayIncrementalStreamResultAlpha2<TData, TExtensions>;
+
+export interface GatewayIncrementalDeferResultAlpha2<
+  TData = Record<string, any>,
+  TExtensions = Record<string, any>,
+> extends ExecutionResult<TData, TExtensions> {
+  path?: ReadonlyArray<string | number>;
+  label?: string;
+}
+
+export interface GatewayIncrementalStreamResultAlpha2<
+  TData = Array<any>,
+  TExtensions = Record<string, any>,
+> {
+  errors?: ReadonlyArray<GraphQLError>;
+  items?: TData | null;
+  path?: ReadonlyArray<string | number>;
+  label?: string;
+  extensions?: TExtensions;
+}
+
+export interface GatewayIncrementalExecutionResultsAlpha2<
+  TData = Record<string, any>,
+  TExtensions = Record<string, any>,
+> {
+  initialResult: GatewayInitialIncrementalExecutionResultAlpha2<
+    TData,
+    TExtensions
+  >;
+  subsequentResults: AsyncIterable<
+    GatewaySubsequentIncrementalExecutionResultAlpha2<
+      TData,
+      TExtensions
+    >
+  >;
+}
+
+// 17.0.0-alpha.9
+export interface GatewayInitialIncrementalExecutionResultAlpha9<
+  TData = Record<string, any>,
+  TExtensions = Record<string, any>,
+> extends ExecutionResult<TData, TExtensions> {
+  data: TData;
+  pending: ReadonlyArray<GatewayPendingResultAlpha9>;
+  hasNext: true;
+  extensions?: TExtensions;
+}
+
+export interface GatewaySubsequentIncrementalExecutionResultAlpha9<
+  TData = Record<string, any>,
+  TExtensions = Record<string, any>,
+> {
+  pending?: ReadonlyArray<GatewayPendingResultAlpha9>;
+  incremental?: ReadonlyArray<
+    GatewayIncrementalResultAlpha9<TData, TExtensions>
+  >;
+  completed?: ReadonlyArray<GatewayCompletedResultAlpha9>;
+  hasNext: boolean;
+  extensions?: TExtensions;
+}
+
+export interface GatewayExecutionGroupResultAlpha9<
+  TData = Record<string, any>,
+> {
+  errors?: ReadonlyArray<GraphQLError>;
+  data: TData;
+}
+
+export interface GatewayIncrementalDeferResultAlpha9<
+  TData = Record<string, any>,
+  TExtensions = Record<string, any>,
+> extends GatewayExecutionGroupResultAlpha9<TData> {
+  id: string;
+  subPath?: ReadonlyArray<string | number>;
+  extensions?: TExtensions;
+}
+
+export interface GatewayStreamItemsRecordResultAlpha9<
+  TData = ReadonlyArray<any>,
+> {
+  errors?: ReadonlyArray<GraphQLError>;
+  items: TData;
+}
+
+export interface GatewayIncrementalStreamResultAlpha9<
+  TData = ReadonlyArray<any>,
+  TExtensions = Record<string, any>,
+> extends GatewayStreamItemsRecordResultAlpha9<TData> {
+  id: string;
+  subPath?: ReadonlyArray<string | number>;
+  extensions?: TExtensions;
+}
+
+export type GatewayIncrementalResultAlpha9<
+  TData = any,
+  TExtensions = Record<string, any>,
+> =
+  | GatewayIncrementalDeferResultAlpha9<TData, TExtensions>
+  | GatewayIncrementalStreamResultAlpha9<TData, TExtensions>;
+
+export interface GatewayPendingResultAlpha9 {
+  id: string;
+  path: ReadonlyArray<string | number>;
+  label?: string;
+}
+
+export interface GatewayCompletedResultAlpha9 {
+  id: string;
+  errors?: ReadonlyArray<GraphQLError>;
+}
+
+export interface GatewayIncrementalExecutionResultsAlpha9<
+  TInitial = Record<string, any>,
+  TSubsequent = any,
+  TExtensions = Record<string, any>,
+> {
+  initialResult: GatewayInitialIncrementalExecutionResultAlpha9<
+    TInitial,
+    TExtensions
+  >;
+  subsequentResults: AsyncIterable<
+    GatewaySubsequentIncrementalExecutionResultAlpha9<
+      TSubsequent,
+      TExtensions
+    >
+  >;
+}
+
+export type GatewayExecutionResult =
+  | ExecutionResult<Record<string, any>, Record<string, any>>
+  | GatewayIncrementalExecutionResultsAlpha2
+  | GatewayIncrementalExecutionResultsAlpha9;
 
 // Note that the default value for TContext is the same as in AS3, not
 // BaseContext.
